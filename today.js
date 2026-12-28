@@ -5,6 +5,7 @@ import { flow, setView, openAsk, pending, steps, drink, undrink, DRINKS, openShe
 import { suggest, setCount, volume, tons, minutes, gymDays } from './body.js';
 import { Preview } from './island.js';
 import { Moves } from './fit.js';
+import { spot, checkInHere } from './place.js';
 const { today, shift, day, edit, cfg, litres, total, clock, nice, vault } = S;
 
 function Water({ k }) {
@@ -37,9 +38,10 @@ export function PlanSheet({ id, k }) {
 
 function Gym({ k }) {
   const g = day(k).gym, W = S.workouts().filter(w => w.date === k), sug = suggest(), isT = k === today(), n = gymDays(k);
+  const near = isT && g !== 'yes' ? html`<button type="button" class="btn w-full mt-3" onClick=${() => spot() ? checkInHere() : openSheet('gymspot')}><${Icon} n="pin" s=${20} c="text-gold"/>${spot() ? 'Check in by location' : 'Set up check-in by location'}</button>` : null;
   return html`<${Panel} title=${isT ? 'Did you go to the gym today?' : 'Did you go to the gym?'}><p class="text-dim text-sm -mt-2.5 mb-4">${n} of ${cfg().gymDays} days this week</p>
     <${Scale} label="Gym" words=${isT ? ['Yes', 'Later', 'Rest day', 'No'] : ['Yes', 'Rest day', 'No']} value=${(isT ? ['yes', 'later', 'rest', 'no'] : ['yes', 'rest', 'no']).indexOf(g) + 1 || null} onPick=${i => edit(k, d => { d.gym = i ? (isT ? ['yes', 'later', 'rest', 'no'] : ['yes', 'rest', 'no'])[i - 1] : null; })}/>
-    ${W.length ? html`<ul class="rows mt-3">${W.map(w => html`<li key=${w.id}><button type="button" onClick=${() => openSheet('workout', { id: w.id })}><${Icon} n="train" s=${20} c="text-gold"/><span class="grow text-left">${w.name}</span><span class="text-dim text-sm"><span class="num">${setCount(w)}</span> sets, <span class="num">${tons(volume(w))}</span></span><${Icon} n="right" s=${18} c="text-faint"/></button></li>`)}</ul>` : isT && sug && g !== 'rest' ? html`<button type="button" class="btn w-full mt-3" onClick=${() => S.active() ? goTab('train') : startWorkout(sug.r.name, sug.r.ex)}><${Icon} n="train" s=${20} c="text-gold"/>${S.active() ? 'Back to ' + S.active().name : 'Start ' + sug.r.name}</button>` : null}<//>`;
+    ${near}${W.length ? html`<ul class="rows mt-3">${W.map(w => html`<li key=${w.id}><button type="button" onClick=${() => openSheet('workout', { id: w.id })}><${Icon} n="train" s=${20} c="text-gold"/><span class="grow text-left">${w.name}</span><span class="text-dim text-sm"><span class="num">${setCount(w)}</span> sets, <span class="num">${tons(volume(w))}</span></span><${Icon} n="right" s=${18} c="text-faint"/></button></li>`)}</ul>` : isT && sug && g !== 'rest' ? html`<button type="button" class="btn w-full mt-3" onClick=${() => S.active() ? goTab('train') : startWorkout(sug.r.name, sug.r.ex)}><${Icon} n="train" s=${20} c="text-gold"/>${S.active() ? 'Back to ' + S.active().name : 'Start ' + sug.r.name}</button>` : null}<//>`;
 }
 
 function Checks({ k }) {

@@ -44,7 +44,7 @@ export function setUi(o) { Object.assign(ui, o); LS.set('wl-ui', ui); bump(); }
 
 /* ---- settings ---- */
 export const DEFAULTS = {
-  goal: 2500, steps: 8000, glass: 1, cup: 250, bottle: 500, rest: 90, gymDays: 4, sound: false, am: '07:00', pm: '21:00', every: 4, nights: false, metal: 'gold', habits: [],
+  goal: 2500, steps: 8000, glass: 1, cup: 250, bottle: 500, rest: 90, gymDays: 4, sound: false, am: '07:00', pm: '21:00', every: 4, thirst: true, gymTell: true, gymAt: '', nights: false, metal: 'gold', habits: [],
   sleepNeed: 8, bedtime: '23:00', maxHr: 0, protein: 130, carbs: 320, fat: 75, fibre: 30, kcal: 2500, sodium: 2000, potassium: 3500,
   routines: [
     { id: 'push', name: 'Push', ex: ['Bench press', 'Overhead press', 'Incline dumbbell press', 'Lateral raise', 'Triceps pushdown'] },

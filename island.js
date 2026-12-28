@@ -1,24 +1,29 @@
 // The island at the top: a small black pill that shows what matters now and opens up to ask the daily questions.
 import { html, useState, useEffect, useLayoutEffect, useRef, Icon, Stepper, Scale, Contours, cx } from './ui.js';
 import * as S from './store.js';
-import { flow, pending, steps, openAsk, nextAsk, backAsk, stopAsk, undoNow, drink, setWater, tickPlan, movePlan, goTab, startWorkout, running } from './flow.js';
+import { flow, pending, steps, openAsk, nextAsk, backAsk, stopAsk, undoNow, drink, setWater, tickPlan, movePlan, goTab, startWorkout, running, tickSet, openSheet } from './flow.js';
 import { suggest, gymDays } from './body.js';
+import { behind, soon } from './remind.js';
+import * as K from './crewdb.js';
+import { here, checkInHere } from './place.js';
 const { today, shift, day, edit, cfg, litres, total, clock, mmss, nice } = S;
 
 const Rings = ({ f }) => html`<${Contours} n=${4} lit=${Math.round(Math.min(1, f) * 4)} seed=${2} size=${22} c="fat"/>`;
 /** text that counts without re-rendering the app */
 export function Ticking({ to, from }) { const r = useRef(); useEffect(() => { const f = () => { if (r.current) r.current.textContent = mmss(to ? to - Date.now() : Date.now() - from); }; f(); const t = setInterval(f, 250); return () => clearInterval(t); }, [to, from]); return html`<span class="num" ref=${r}/>`; }
 
-function Bar({ icon, left, right, label, tone }) { return html`<button type="button" class="isl-bar" aria-label=${label} onClick=${() => { if (S.rest || S.active() || !pending()) { flow.quick = true; S.bump(); } else openAsk(S.part()); }}><span class="l">${icon}<span class="truncate">${left}</span></span><i/><span class=${cx('r', tone)}>${right}</span></button>`; }
+function Bar({ icon, left, tag, right, label, tone }) { return html`<button type="button" class="isl-bar" aria-label=${label} onClick=${() => { if (S.rest || S.active() || !pending()) { flow.quick = true; S.bump(); } else openAsk(S.part()); }}><span class="l">${icon}<span class="truncate">${left}</span>${tag && html`<span class="num text-dim shrink-0">${tag}</span>`}</span><i/><span class=${cx('r', tone)}>${right}</span></button>`; }
 
 function Quick() {
   const T = today(), c = cfg(), t = total(T), np = S.nextPlan(), run = running(), sug = !run && suggest();
   return html`<div class="isl-body"><div class="isl-top"><span>${nice(T, { weekday: 'long', day: 'numeric', month: 'short' })}</span><button type="button" class="ib" aria-label="Close" onClick=${stopAsk}><${Icon} n="x"/></button></div>
+    ${run?.ex ? html`<div class="mb-5"><p class="text-dim text-sm">${S.rest ? 'Up next' : 'Now'}</p><p class="text-lg leading-snug">${run.ex}</p><p class="text-dim">Set <span class="num">${run.set}</span> of <span class="num">${run.of}</span>${run.aim ? html`, <span class="num">${run.aim}</span>` : ''}</p><div class="grid grid-cols-[1fr_auto] gap-2 mt-3"><button type="button" class=${cx('btn', !S.rest && 'gold')} onClick=${() => { tickSet(run.i, run.j); }}><${Icon} n="check"/>Set done</button><button type="button" class="btn" aria-label="Log by voice" onClick=${() => openSheet('voice', { go: 1 })}><${Icon} n="mic"/></button></div></div>` : null}
     ${S.rest && html`<div class="flex items-center justify-between gap-3 mb-5"><button type="button" class="btn" onClick=${() => S.setRest({ until: Math.max(Date.now() + 1e3, S.rest.until - 15e3) })}>−15 s</button><div class="text-center text-[40px] leading-none font-light"><${Ticking} to=${S.rest.until}/></div><button type="button" class="btn" onClick=${() => S.setRest({ until: S.rest.until + 15e3 })}>+15 s</button></div><button type="button" class="btn gold w-full mb-5" onClick=${() => { flow.quick = false; S.setRest(null); }}>Skip rest</button>`}
     <p class="text-dim text-sm">Water</p><p class="mt-0.5 mb-3 text-[26px] leading-tight"><span class="num">${litres(t)}</span> <span class="text-dim text-base">of ${litres(c.goal)} L</span></p>
     <div class="grid grid-cols-2 gap-2"><button type="button" class="btn" onClick=${() => { flow.quick = false; drink(c.cup, 'water', T); }}>+${c.cup} ml</button><button type="button" class="btn" onClick=${() => { flow.quick = false; drink(c.bottle, 'water', T); }}>+${c.bottle} ml</button></div>
     ${np && html`<p class="text-dim text-sm mt-5">Next, ${clock(np.t)}</p><p class="text-lg leading-snug">${np.n}</p>`}
     <div class="grid gap-2 mt-5"><button type="button" class="btn gold" onClick=${() => run || !sug ? goTab('train') : startWorkout(sug.r.name, sug.r.ex)}><${Icon} n="train"/>${run ? 'Back to ' + run.name : sug ? 'Start ' + sug.r.name : 'Start a workout'}</button>
+    ${run ? null : html`<button type="button" class="btn" onClick=${() => openSheet('voice', { go: 1 })}><${Icon} n="mic"/>Log by voice</button>`}
     <button type="button" class="btn" onClick=${() => openAsk(S.part(), S.part() === 'am' ? steps('am') : null)}>${pending() ? 'Answer today’s questions' : 'Go through the questions again'}</button></div></div>`;
 }
 
@@ -67,14 +72,17 @@ function Ask() {
 
 export function Island() {
   const inner = useRef(), [h, setH] = useState(38), T = today(), c = cfg(), t = total(T), run = running(), np = S.nextPlan(), mins = np ? Math.round((S.stampOf(T, np.t) - Date.now()) / 6e4) : 1e9;
-  let mode, w, body; const f = t / c.goal;
+  let mode, w, body; const f = t / c.goal, gym = !run && soon(), dry = behind();
   if (flow.ask) { mode = 'ask' + flow.ask.list[flow.ask.i]; w = 0; body = html`<${Ask}/>`; }
   else if (flow.quick) { mode = 'quick'; w = 0; body = html`<${Quick}/>`; }
   else if (flow.toast) { mode = 'toast'; w = flow.toast.undo ? 290 : 250; body = html`<div class="isl-bar"><span class="l">${flow.toast.icon && html`<${Icon} n=${flow.toast.icon} s=${18} c="text-gold"/>`}<span class="truncate">${flow.toast.text}</span></span><i/>${flow.toast.undo ? html`<button type="button" class="undo" onClick=${undoNow}>Undo</button>` : html`<span/>`}</div>`; }
-  else if (S.rest) { mode = 'rest'; w = 204; body = html`<${Bar} label="Rest timer" icon=${html`<${Icon} n="clock" s=${18} c="text-gold"/>`} left="Rest" right=${html`<${Ticking} to=${S.rest.until}/>`} tone="hot"/>`; }
-  else if (run) { mode = 'work'; w = 220; body = html`<${Bar} label="Workout running" icon=${html`<${Icon} n="train" s=${18} c="text-gold"/>`} left=${run.name} right=${html`<${Ticking} from=${run.start}/>`} tone="hot"/>`; }
+  else if (S.rest) { mode = 'rest'; w = run?.ex ? 262 : 204; body = html`<${Bar} label="Rest timer" icon=${html`<${Icon} n="clock" s=${18} c="text-gold"/>`} left=${run?.ex || 'Rest'} tag=${run?.ex && `${run.set}/${run.of}`} right=${html`<${Ticking} to=${S.rest.until}/>`} tone="hot"/>`; }
+  else if (run) { mode = 'work'; w = run.ex ? 262 : 220; body = html`<${Bar} label="Workout running" icon=${html`<${Icon} n="train" s=${18} c="text-gold"/>`} left=${run.ex || run.name} tag=${run.ex && `${run.set}/${run.of}`} right=${html`<${Ticking} from=${run.start}/>`} tone="hot"/>`; }
   else if (pending() && S.ready()) { mode = 'pend'; w = 226; body = html`<${Bar} label="Answer today’s questions" icon=${html`<${Rings} f=${f}/>`} left="Check in" right=${steps(S.part()).length + ' left'} tone="hot"/>`; }
   else if (np && mins <= 60) { mode = 'next'; w = 236; body = html`<${Bar} label=${'Next: ' + np.n} icon=${html`<${Icon} n="cal" s=${18} c="text-gold"/>`} left=${np.n} right=${mins < 1 ? 'now' : mins + ' min'} tone="hot"/>`; }
+  else if (here.on && !run) { mode = 'here'; w = 262; body = html`<button type="button" class="isl-bar" aria-label="You’re at the gym. Check in" onClick=${() => { here.on = false; K.crew().code ? goTab('crew') : checkInHere(); }}><span class="l"><${Icon} n="pin" s=${18} c="text-gold"/><span class="truncate">At the gym</span></span><i/><span class="r hot">Check in</span></button>`; }
+  else if (gym) { mode = 'gym'; w = 236; body = html`<${Bar} label="Your usual gym time" icon=${html`<${Icon} n="train" s=${18} c="text-gold"/>`} left="Gym time" right=${gym.min > 0 ? gym.min + ' min' : 'now'} tone="hot"/>`; }
+  else if (dry) { mode = 'dry'; w = 236; body = html`<${Bar} label="Water is behind" icon=${html`<${Rings} f=${f}/>`} left="Water" right=${html`${litres(dry)} L behind`} tone="hot"/>`; }
   else { mode = 'idle'; w = 196; body = html`<${Bar} label="Quick actions" icon=${html`<${Rings} f=${f}/>`} left=${html`<span class="num">${litres(t)}</span> L`} right=${np ? clock(np.t) : Math.round(f * 100) + '%'}/>`; }
   if (w) w = Math.min(w, innerWidth - 124); // never over the round buttons on either side
   const open = !!(flow.ask || flow.quick);

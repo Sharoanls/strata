@@ -1,6 +1,6 @@
 // Connects the 3D stage to the log: colours each muscle by its state and draws the callouts that point at them.
 import { today, ui, cfg, clamp } from './store.js';
-import { ZONES, nameOf, muscleState, ago, until, tons, STATES } from './body.js';
+import { ZONES, nameOf, exercise, muscleState, ago, until, tons, STATES } from './body.js';
 import { stage, pickZone, flow } from './flow.js';
 
 /* black room, metal lines. `hot` is the colour a trained muscle takes */
@@ -28,6 +28,8 @@ export function paint(mode) {
   }
   return out;
 }
+/** only the muscles of one exercise: bright for the main work, dimmer for the helpers */
+export function liftPaint(n) { const { hot } = METALS[metalOf()], m = exercise(n).m, out = {}; for (const z of ZONES) { const f = m[z] || 0; out[z] = f === 1 ? { c: hot, k: 1, g: .3 } : f >= .5 ? { c: mix(SLATE, hot, .62), k: .7, g: 0 } : f ? { c: mix(SLATE, hot, .36), k: .5, g: 0 } : { c: SLATE, k: 0, g: 0 }; } return out; }
 export const feel = f => f < .12 ? 'Fresh' : f < .4 ? 'Light' : f < .75 ? 'Moderate' : 'High';
 /** what a label says about a muscle. `short` fits the small callouts beside the figure */
 export function noteFor(z, mode, short) {

@@ -4,6 +4,7 @@ import * as S from './store.js';
 import { flow, stage, openSheet, closeSheet, say, saveFile, morningLink, beep } from './flow.js';
 import { METALS, applyTheme, metalOf } from './figure.js';
 import { FitSection, WidgetSection } from './fit.js';
+import { usual, hm } from './remind.js';
 const { cfg, setCfg, droid, demo, setDemo } = S;
 
 const set = f => v => v != null && setCfg({ [f]: v });
@@ -24,6 +25,7 @@ export function checkTimes(c) {
   for (let t = am + c.every * 60; t < am + 1440 - 45; t += c.every * 60) { const d = t % 1440; if (Math.abs(d - pm) < 45 || !c.nights && (d < am || d > 1350)) continue; out.push(S.clock(String(d / 60 | 0).padStart(2, '0') + ':' + String(d % 60).padStart(2, '0'))); }
   return out;
 }
+function Usual() { const L = [1, 2, 3, 4, 5, 6, 0].map(d => [['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d], usual(d)]).filter(x => x[1] != null); return cfg().gymAt ? null : html`<p class="text-dim text-sm">${L.length ? L.map(([d, m]) => `${d} ${S.clock(hm(m))}`).join(', ') : 'It learns your times from your workouts. A few more and it can start'}</p>`; }
 export function Settings({ replay }) {
   const c = cfg(), num = (label, f, step, min, max, unit, note) => html`<${Field} label=${label} note=${note}><${Stepper} label=${label} value=${c[f] || null} set=${set(f)} step=${step} min=${min} max=${max} unit=${unit}/><//>`;
   const saved = S.status.saved ? { account: 'Saved to your Claude account and this device', device: droid ? 'Saved on this phone' : 'Saved on this device', full: 'Your account storage is full. Saved on this device' }[S.status.cloud] : 'This browser isn’t keeping data. Export a copy before you leave';
@@ -31,6 +33,8 @@ export function Settings({ replay }) {
     <section><h3 class="sec">Theme</h3><div class="grid grid-cols-2 gap-2">${Object.entries(METALS).map(([id, m]) => html`<button type="button" key=${id} class="swatch" aria-pressed=${metalOf() === id} onClick=${() => { setCfg({ metal: id }); applyTheme(); stage.s?.metal(id); }}><i style=${{ background: `linear-gradient(100deg, rgb(${m.css[2]}), rgb(${m.css[1]}) 45%, rgb(${m.css[0]}))` }}/><b style=${{ background: m.hot }}/>${m.name}</button>`)}</div></section>
     <section><h3 class="sec">Daily questions</h3><${Field} label="Morning"><${TimeIn} label="Morning time" value=${c.am} set=${v => v && setCfg({ am: v })}/><//><${Field} label="Evening"><${TimeIn} label="Evening time" value=${c.pm} set=${v => v && setCfg({ pm: v })}/><//>
       ${droid ? html`<p class="field-l mt-5">Check-in notification every</p><${Seg} label="Check-in notification every" items=${[[0, 'Off'], [2, '2 h'], [3, '3 h'], [4, '4 h'], [6, '6 h']]} value=${c.every} onPick=${v => setCfg({ every: v })}/>${c.every ? html`<p class="text-dim text-sm mt-3">${checkTimes(c).join(', ')}. Shows water left, gym, food and what’s next, with buttons to log a glass or the gym</p><${Field} label="Through the night too"><${Switch} label="Through the night too" on=${c.nights} set=${v => setCfg({ nights: v })}/><//>` : null}<button type="button" class="btn w-full mt-3" onClick=${() => { if (droid.checkNow) droid.checkNow(); }}>Send one now</button><p class="text-dim text-sm mt-3">If they come late, open Phone settings and allow Strata to run in the background and start by itself</p><div class="grid grid-cols-2 gap-2 mt-3"><button type="button" class="btn" onClick=${() => droid.test()}>Test the island</button><button type="button" class="btn" onClick=${() => droid.openSettings()}>Phone settings</button></div>` : html`<p class="text-dim text-sm mt-2 mb-3">A web page can’t wake your phone. This adds a daily calendar reminder that can</p><a class="btn w-full" href=${morningLink()} target="_blank" rel="noopener"><${Icon} n="cal"/>Remind me with Google Calendar</a>`}</section>
+    <section><h3 class="sec">Smart reminders</h3><${Field} label="Water" note="Only when you fall behind your pace"><${Switch} label="Water reminders" on=${c.thirst} set=${v => setCfg({ thirst: v })}/><//><${Field} label="Gym time" note=${c.gymAt ? 'Half an hour before the time you set' : 'Half an hour before you usually start'}><${Switch} label="Gym time reminders" on=${c.gymTell} set=${v => setCfg({ gymTell: v })}/><//>
+      ${c.gymTell ? html`<${Usual}/><${Field} label="Set the time yourself" note="Leave it empty to learn it"><${TimeIn} label="Gym time" value=${c.gymAt} set=${v => setCfg({ gymAt: v || '' })}/><//>` : null}${droid ? null : html`<p class="text-dim text-sm mt-2">On the website these show in the island at the top while Strata is open</p>`}</section>
     <section><h3 class="sec">Water</h3>${num('Daily goal', 'goal', 250, 500, 8000, 'ml')}${num('Glass', 'cup', 50, 50, 1000, 'ml')}${num('Bottle', 'bottle', 50, 100, 3000, 'ml')}</section>
     <${FitSection}/>
     <${WidgetSection}/>

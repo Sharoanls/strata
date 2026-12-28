@@ -3,7 +3,7 @@ import * as S from './store.js';
 import { exercise, kindOf, lastSets, COLS, setCount } from './body.js';
 const { today, shift, day, edit, cfg, uid, cl, bump, active, setActive, total } = S;
 
-export const flow = { sheet: null, ask: null, quick: false, toast: null, zone: null, log: null, view: today() };
+export const flow = { sheet: null, ask: null, quick: false, toast: null, zone: null, log: null, lift: null, view: today() };
 export const stage = { s: null };                                   // the 3D stage, once it has loaded
 
 /* ---- messages in the island, with undo ---- */
@@ -14,11 +14,14 @@ export function undoNow() { const f = flow.toast?.undo; flow.toast = null; clear
 /* ---- sheets, tabs, muscles ---- */
 export const openSheet = (name, props) => { flow.sheet = { ...props, name }; flow.ask = null; flow.quick = false; bump(); };
 export const closeSheet = () => { flow.sheet = null; bump(); };
-export const goTab = tab => { flow.quick = false; flow.ask = null; flow.sheet = null; if (tab !== 'body') pickZone(null); flow.view = today(); S.setUi({ tab }); scrollTo(0, 0); };
-export function pickZone(z) { if (z === flow.zone) return; flow.zone = z; flow.log = null; const s = stage.s; if (s?.ready) z ? s.focus(z) : s.unfocus(); if (z && S.ui.tab !== 'body') S.setUi({ tab: 'body' }); flow.sheet = null; bump(); }
+export const goTab = tab => { flow.quick = false; flow.lift = null; flow.ask = null; flow.sheet = null; if (tab !== 'body') pickZone(null); flow.view = today(); S.setUi({ tab }); scrollTo(0, 0); };
+export function pickZone(z) { if (z === flow.zone) return; flow.lift = null; flow.zone = z; flow.log = null; const s = stage.s; if (s?.ready) z ? s.focus(z) : s.unfocus(); if (z && S.ui.tab !== 'body') S.setUi({ tab: 'body' }); flow.sheet = null; bump(); }
 /** opens the set logger inside the muscle panel, for one exercise or the usual one */
 export const openLog = n => { flow.log = n || true; bump(); };
 export const closeLog = () => { flow.log = null; bump(); };
+/** the live figure showing only one exercise, until you close it */
+export const showLift = n => { if (flow.zone) pickZone(null); flow.sheet = null; flow.quick = false; flow.ask = null; flow.lift = n; S.setUi({ tab: 'body', ...(['wire', 'xray'].includes(S.ui.mode) ? { mode: 'status' } : null) }); scrollTo(0, 0); stage.s?.turn('reset'); bump(); };
+export const hideLift = () => { flow.lift = null; bump(); };
 export const setView = k => { flow.view = k > today() ? today() : k; bump(); };
 
 /* ---- the daily questions ---- */
@@ -73,7 +76,7 @@ export function removeWorkout(id) { const w = S.workout(id); if (!w) return; if 
 /** one set logged from the figure: joins the running workout, or today's quick log */
 export function logSet(n, a, b, r) {
   const k = kindOf(n), t = Date.now(), set = { a: +a || 0, b: +b || 0, ok: true, t, ...(r ? { r } : null) }, T = today();
-  const add = w => { let e = w.ex.find(e => e.n === n); if (!e) w.ex.push(e = { n, k, sets: [] }); const open = e.sets.findIndex(s => !s.ok && s.a === '' && s.b === ''); open >= 0 ? e.sets[open] = set : e.sets.push(set); };
+  const add = w => { let e = w.ex.find(e => e.n === n); if (!e) w.ex.push(e = { n, k, sets: [] }); const open = e.sets.findIndex(s => !s.ok); open >= 0 ? e.sets[open] = set : e.sets.push(set); };
   let back; const run = active();
   if (run) { const old = cl(run); editActive(add); back = () => setActive(old); }
   else { const id = 'q' + T, was = S.workout(id), w = was ? cl(was) : { id, name: 'Quick log', date: T, start: t, ex: [] }; delete w.u; add(w); w.end = t; S.saveWorkout(w); back = () => was ? S.saveWorkout(cl(was)) : S.dropWorkout(id); }
@@ -81,7 +84,12 @@ export function logSet(n, a, b, r) {
   ripple(n); say('Set saved', { icon: 'check', undo: back });
 }
 export function ripple(n) { const s = stage.s; if (!s?.ready) return; for (const [z, f] of Object.entries(exercise(n).m)) if (f === 1) s.pulse(z); }
-export const running = () => { const a = active(); return a ? { name: a.name, start: a.start, sets: setCount(a) } : null; };
+/** the running workout in one line: the exercise you are on, which set of how many, and what to lift */
+export function running() {
+  const a = active(); if (!a) return null; const out = { name: a.name, start: a.start, sets: setCount(a) }, open = a.ex.map((x, i) => ({ x, i, j: x.sets.findIndex(s => !s.ok), t: Math.max(0, ...x.sets.map(s => s.ok ? s.t || 0 : 0)) })).filter(e => e.j >= 0); out.total = a.ex.reduce((n, x) => n + x.sets.length, 0);
+  const cur = open.sort((p, q) => q.t - p.t || p.i - q.i)[0]; if (!cur) return out; const { x, i, j } = cur, g = f => { const v = x.sets[j][f]; return v !== '' && v != null ? +v : +ghost(a, i, j, f) || 0; }, A = g('a'), B = g('b');
+  return { ...out, ex: x.n, set: x.sets.filter(s => s.ok).length + 1, of: x.sets.length, i, j, aim: x.k === 's' ? A && B ? `${A} kg × ${B}` : '' : x.k === 'b' ? B ? `${B} reps` : '' : x.k === 'h' && A ? `${A} s` : '' };
+}
 
 /* ---- files ---- */
 export async function saveFile(name, text) {

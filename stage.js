@@ -239,13 +239,13 @@ vec3 gEm;float gR,gM,gAO;`)
     const up = e => { if (!P.has(e.pointerId)) return; P.delete(e.pointerId); pd = 0; if (moved < 6 && performance.now() - t0 < 500 && e.type === 'pointerup' && this.ready) { const z = this.pick(...xy(e)); this.o.onPick?.(z); } };
     add(c, 'pointerup', up); add(c, 'pointercancel', up); add(c, 'pointerleave', () => { this.px = this.py = 0; this.hover(0); });
     add(c, 'wheel', e => { if (!this.o.wheel?.()) return; e.preventDefault(); this.zoomT = clamp(this.zoomT * Math.exp(-e.deltaY * .0012), .8, 3.2); this.idle = 0; this.wake(); }, { passive: false });
-    add(c, 'dblclick', () => this.snap('reset'));
+    add(c, 'dblclick', () => this.turn('reset'));
     add(c, 'webglcontextlost', e => { e.preventDefault(); this.lost = true; }); add(c, 'webglcontextrestored', () => { this.lost = false; this.o.onLost?.(); });
     this.ray = new THREE.Raycaster();
   }
   pick(x, y) { if (!this.ready || this.scanning) return 0; this.ray.setFromCamera({ x, y }, this.cam); const h = this.ray.intersectObject(this.body, false)[0]; if (!h) return -1; const u = Math.min(1023, h.uv.x * 1024 | 0), v = Math.min(1023, h.uv.y * 1024 | 0); let z = this.zmap[v * 1024 + u]; if (!z) for (let r = 4; r <= 28 && !z; r += 4) for (const [a, b] of [[r, 0], [-r, 0], [0, r], [0, -r]]) z ||= this.zmap[clamp(v + b, 0, 1023) * 1024 + clamp(u + a, 0, 1023)]; return z < NZ ? z : 0; }
   hover(z) { z = Math.max(0, z); if (z !== this.hov) { this.hov = z; this.canvas.style.cursor = z ? 'pointer' : 'grab'; this.wake(); this.o.onHover?.(z); } }
-  snap(v) { const Y = { front: 0, back: Math.PI, left: -Math.PI / 2, right: Math.PI / 2, reset: 0 }; this.go(Y[v]); if (v === 'reset') { this.zoomT = 1; this.pitchT = .03; } this.idle = 0; }
+  turn(v) { const Y = { front: 0, back: Math.PI, left: -Math.PI / 2, right: Math.PI / 2, reset: 0 }; this.go(Y[v]); if (v === 'reset') { this.zoomT = 1; this.pitchT = .03; } this.idle = 0; }
   go(y) { const T = Math.PI * 2; y = this.yaw + ((y - this.yaw) % T + T * 1.5) % T - T / 2; this.yawT = y; this.vy = 0; this.wake(); }
   face(z) { const a = this.anch?.[ZONES[z]]; if (!a) return; this.go(clamp(-Math.atan2(a.n[0] * .75, a.n[2]), -Math.PI, Math.PI)); this.idle = -6; }
   set(mode, vals) { this.mode = mode; for (let i = 1; i < NZ; i++) { const v = vals[ZONES[i]]; if (v) { this.vals[i].c.set(v.c); this.vals[i].k = v.k; this.vals[i].g = v.g || 0; } } this.wake(); }
@@ -317,13 +317,23 @@ vec3 gEm;float gR,gM,gAO;`)
   /** the figure alone on a clear ground, seen from the front. Drawn once on black and once as a white shape, which gives clean soft edges */
   snap(h = 820) {
     if (!this.ready || this.scanning || this.scan < 2 || this.view || this.sel || this.dn > 0 || this.wa > .01 || this.mode !== 'status' || !this.w) return null;
+    return this.cut(-.16, h);
+  }
+  cut(turn, h) {
     const c = this.cam, r = this.r, off = [], S = this.scene, V = r.domElement, W = V.width, H = V.height, yaw = this.fig.rotation.y, z = 2.04 / 2 / Math.tan(c.fov * Math.PI / 360) * Math.max(1, 1.02 / 2.04 / c.aspect), take = () => { r.render(S, c); const k = document.createElement('canvas'); k.width = W; k.height = H; const g = k.getContext('2d', { willReadFrequently: true }); g.drawImage(V, 0, 0); return [k, g, g.getImageData(0, 0, W, H)]; };
     for (const o of S.children) if (o !== this.fig && !o.isLight && o.visible) { o.visible = false; off.push(o); }
     for (let i = 1; i < NZ; i++) this.U.uKG.value[i].z = this.U.uKG.value[i].w = 0;
-    this.fig.rotation.y = -.16; c.position.set(0, .92, z); c.lookAt(0, .92, 0); c.updateMatrixWorld(); r.setClearColor(0); const [k, g, a] = take(); S.overrideMaterial = this.white ??= new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }); const b = take()[2]; S.overrideMaterial = null;
+    this.fig.rotation.y = turn; c.position.set(0, .92, z); c.lookAt(0, .92, 0); c.updateMatrixWorld(); r.setClearColor(0); const [k, g, a] = take(); S.overrideMaterial = this.white ??= new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }); const b = take()[2]; S.overrideMaterial = null;
     r.setClearColor(0x08080a); for (const o of off) o.visible = true; this.fig.rotation.y = yaw; this.draw();
     let x0 = W, x1 = 0, y0 = H, y1 = 0; const A = a.data, B = b.data; for (let i = 0; i < A.length; i += 4) { const m = B[i]; A[i + 3] = m; if (!m) continue; if (m < 255) for (let j = 0; j < 3; j++) A[i + j] = Math.min(255, A[i + j] * 255 / m); if (m > 20) { const p = i >> 2, x = p % W, y = p / W | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } }
     if (x1 - x0 < 20 || y1 - y0 < 60) return null; g.putImageData(a, 0, 0); const w = x1 - x0 + 1, t = y1 - y0 + 1, q = Math.min(1, h / t), o = document.createElement('canvas'); o.width = Math.round(w * q); o.height = Math.round(t * q); const og = o.getContext('2d'); og.imageSmoothingQuality = 'high'; og.drawImage(k, x0, y0, w, t, 0, 0, o.width, o.height); return o;
+  }
+  /** a picture of the figure with its own colours, turned `yaw`, for a sheet. The live figure is left as it was */
+  lit(vals, yaw, h = 460) {
+    if (!this.ready || this.view || !this.w) return null; if (this.scanning || this.scan < 2) this.show(); // a guide opened before the scan ended
+    const U = this.U; U.uScan.value = 9; this.wire.visible = this.sp.visible = this.pl.visible = false; const kept = this.cur.map((q, i) => [q.c.clone(), U.uKG.value[i].clone()]), dim = U.uDim.value, heat = U.uHeat.value, done = U.uDone.value;
+    for (let i = 1; i < NZ; i++) { const v = vals[ZONES[i]]; if (v) { this.cur[i].c.set(v.c); U.uKG.value[i].set(v.k, v.g || 0, 0, 0); } } U.uDim.value = U.uHeat.value = U.uDone.value = 0;
+    const o = this.cut(yaw, h); kept.forEach(([c, g], i) => { this.cur[i].c.copy(c); U.uKG.value[i].copy(g); }); U.uDim.value = dim; U.uHeat.value = heat; U.uDone.value = done; this.draw(); this.wake(); return o && o.toDataURL('image/png');
   }
   dispose() { this.dead = true; this.stop(); for (const [t, n, f, o] of this.L) t.removeEventListener(n, f, o); this.scene.traverse(o => { o.geometry?.dispose(); if (o.material) for (const m of [].concat(o.material)) { for (const k of ['map', 'normalMap']) m[k]?.dispose?.(); m.dispose(); } }); for (const k of ['uZone', 'uMask', 'uDet']) this.U?.[k].value?.dispose(); this.xm?.dispose(); this.env.dispose(); this.glow.dispose(); this.wall.dispose(); this.r.dispose(); }
 }

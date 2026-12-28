@@ -9,11 +9,21 @@ import { Dock, Inspector, LogButton, MuscleList, Summary, Loading } from './body
 import { Today, DrinkSheet, PlanSheet, HabitSheet } from './today.js';
 import { Train, WorkoutSheet, RoutineSheet, Picker, WorksSheet, ExMenu, PainSheet } from './train.js';
 import { Health, FeelSheet, SleepSheet, VitalsSheet, CardioSheet, FoodSheet, MeasureSheet, MedSheet, VisitSheet } from './health.js';
+import { HowTo } from './howto.js';
+import { Plates, OneRep } from './plates.js';
+import { CoachSheet } from './coach.js';
+import { VoiceSheet } from './voice.js';
+import { liftPaint } from './figure.js';
+import { hideLift } from './flow.js';
+import { gyms, lastSip } from './remind.js';
 import { Settings, CopySheet, PasteSheet } from './settings.js';
 import { Intro } from './intro.js';
 import { JOINTS } from './body.js';
 import { FitSheet, StepsSheet, widgetState, portrait, wake, later } from './fit.js';
-import { Crew, Mate, CrewWork, Invite, CrewSettings } from './crew.js';
+import { Crew, Mate, CrewWork, Invite, CrewSettings, GoalSheet, NewRules } from './crew.js';
+import { Recap } from './recap.js';
+import { GymSpot, start as watchPlace } from './place.js';
+import { Progress, ProgressNew } from './progress.js';
 import * as K from './crewdb.js';
 const { ui, setUi, today, cfg, droid, demo } = S, site = window.STRATA_SITE; // the copy friends open: no film
 if (site && !ui.seen) S.ui.seen = 1;
@@ -21,11 +31,12 @@ if (site && !ui.seen) S.ui.seen = 1;
 const TABS = [['body', 'Body'], ['today', 'Today'], ['train', 'Train'], ['health', 'Health'], ...(K.open() ? [['crew', 'Crew']] : [])];
 const SHEETS = {
   settings: ['Settings', Settings], muscles: ['All muscles', MuscleList], drink: ['Add a drink', DrinkSheet], plan: ['Edit', PlanSheet], habits: ['Habits', HabitSheet],
-  workout: [s => S.workout(s.id)?.name || 'Workout', WorkoutSheet, s => s.done ? 'Workout saved' : null], routine: [s => s.rid ? 'Edit routine' : 'New routine', s => html`<${RoutineSheet} id=${s.rid}/>`], pick: ['Add exercise', Picker], exmenu: [s => S.active()?.ex[s.i]?.n || 'Exercise', ExMenu], pain: [s => JOINTS[s.j], PainSheet, () => 'How much does it hurt today?'],
+  workout: [s => S.workout(s.id)?.name || 'Workout', WorkoutSheet, s => s.done ? 'Workout saved' : null], routine: [s => s.rid ? 'Edit routine' : 'New routine', s => html`<${RoutineSheet} id=${s.rid}/>`], pick: [s => s.to === 'guide' ? 'Exercise guides' : 'Add exercise', Picker], howto: [s => s.n, HowTo], plates: ['Plate calculator', Plates], onerep: ['One-rep max', OneRep], coach: ['Coach', CoachSheet], voice: ['Log by voice', VoiceSheet], exmenu: [s => S.active()?.ex[s.i]?.n || 'Exercise', ExMenu], pain: [s => JOINTS[s.j], PainSheet, () => 'How much does it hurt today?'],
   feel: ['How do you feel?', FeelSheet], sleep: ['Last night', SleepSheet], vitals: ['Vitals', VitalsSheet], cardio: ['Active minutes today', CardioSheet], food: ['Add food', FoodSheet], measure: ['Measurements', MeasureSheet], med: [s => s.id ? 'Edit' : 'Add to your list', MedSheet], visit: [s => s.id ? 'Edit' : 'New date', VisitSheet],
   copy: ['Export', CopySheet], paste: ['Import', PasteSheet], ask: [s => s.title, s => html`<div class="grid gap-5"><p class="text-dim">${s.text}</p><div class="grid grid-cols-2 gap-2"><button type="button" class="btn" onClick=${closeSheet}>Keep it</button><button type="button" class="btn gold" onClick=${() => { closeSheet(); s.go(); }}>${s.yes}</button></div></div>`],
   works: ['Muscles it trains', WorksSheet],
   mate: [s => K.C.members[s.id]?.name || 'Crew', Mate], crewwork: [s => K.C.works[s.id]?.name || 'Workout', CrewWork, s => { const w = K.C.works[s.id]; return w ? `${K.C.members[w.uid]?.name || ''}, ${S.nice(w.day)}` : null; }], crewinv: ['Invite friends', Invite], crewset: [() => K.C.g?.name || 'Crew', CrewSettings],
+  goal: [s => s.kind ? 'Change the challenge' : 'New challenge', GoalSheet], newrules: ['Database rules', NewRules], recap: ['The week’s recap', Recap], gymspot: ['Your gym', GymSpot], progress: ['Compare', Progress], progressnew: ['This month’s photos', ProgressNew],
   fit: ['Google Fit', FitSheet], steps: ['Steps', StepsSheet],
   film: ['The film', () => html`<video class="w-full rounded-xl bg-black" src="assets/clip/film.mp4" controls autoplay playsinline/>`]
 };
@@ -60,7 +71,7 @@ function App() {
 
   /* colours, view and labels follow the log */
   const mode = ui.mode, look = mode === 'wire' || mode === 'xray' ? mode : null, colour = look ? 'status' : mode, minute = Math.floor(Date.now() / 6e4);
-  useEffect(() => { const s = stage.s; if (!s?.ready) return; s.set(colour, paint(colour)); calls.current?.set(colour); }, [S.snapshot(), colour, load, minute]);
+  useEffect(() => { const s = stage.s; if (!s?.ready) return; s.set(colour, flow.lift ? liftPaint(flow.lift) : paint(colour)); calls.current?.set(colour); }, [flow.lift, S.snapshot(), colour, load, minute]);
   useEffect(() => { const s = stage.s; if (s?.ready && (s.view || null) !== look) s.look(look); }, [look, load]);
   useEffect(() => { applyTheme(); const s = stage.s; if (s && s.metalName !== metalOf()) s.metal(metalOf()); }, [metalOf(), load]);
   /* where the figure stands, and when it may rest */
@@ -70,7 +81,7 @@ function App() {
       s.paused = !bodyOn || !!(sheet && !wide); s.wake();
     }; place(); addEventListener('resize', place); return () => removeEventListener('resize', place);
   }, [intro, wide, tab, !!zone, !!sheet, load]);
-  useEffect(() => { if (calls.current) calls.current.hidden = !!zone || !bodyOn || !!sheet && !wide; }, [zone, bodyOn, sheet, load, wide]);
+  useEffect(() => { if (calls.current) calls.current.hidden = !!zone || !!flow.lift || !bodyOn || !!sheet && !wide; }, [zone, flow.lift, bodyOn, sheet, load, wide]);
 
   /* the clock: ends rest, turns the day over, asks the questions */
   useEffect(() => {
@@ -92,22 +103,22 @@ function App() {
     ${intro ? html`<${Intro} onEnter=${enter} loaded=${load} error=${err}/>` : html`<div class="shell">
       ${bodyOn && (load < 1 || err) ? html`<${Loading} p=${load} error=${err}/>` : null}
       <div class="corners"><button type="button" class="corner" aria-label=${`Readiness ${r ?? 'not scored yet'}`} onClick=${() => { goTab('health'); setUi({ health: 'recovery' }); }}><svg class="rg" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="19.5"/>${r != null && html`<circle class="on" cx="22" cy="22" r="19.5" pathLength="100" stroke-dasharray=${`${r} 100`}/>`}</svg><span class="num">${r ?? '–'}</span></button><button type="button" class="corner" aria-label="Settings" onClick=${() => openSheet('settings')}><${Icon} n="gear" s=${20}/></button></div>
-      ${bodyOn && !(zone && !wide) ? html`<div class="dock-w" ref=${dock}>${!wide && tab === 'body' ? html`<${Demo}/>` : null}<${Dock}/></div>` : null}
+      ${bodyOn && !(zone && !wide) ? html`<div class="dock-w" ref=${dock}>${flow.lift ? html`<div class="lift glass"><button type="button" class="grow min-w-0 text-left" onClick=${() => { const n = flow.lift; hideLift(); openSheet('howto', { n }); }}><b class="block font-medium truncate">${flow.lift}</b><small class="text-dim">Bright is the main work, dim is helping</small></button><button type="button" class="ib" aria-label="Show my own muscles again" onClick=${hideLift}><${Icon} n="x"/></button></div>` : !wide && tab === 'body' ? html`<${Demo}/>` : null}<${Dock}/></div>` : null}
       ${wide ? html`<aside class="side glass" key=${tab + (zone || '')}>${tab === 'body' ? zone ? html`<div class="page"><header class="page-h"><div class="grow"><h1>${nameOf(zone)}</h1><p>${MUSCLES[zone][1]}</p></div><button type="button" class="ib" aria-label="Close" onClick=${() => pickZone(null)}><${Icon} n="x"/></button></header><${LogButton}/><${Inspector} z=${zone}/></div>` : html`<div class="page"><${Demo}/><${Summary}/><h2 class="mt-3">Muscles</h2><${MuscleList}/></div>` : html`<${Demo}/><${Guard}><${Page}/><//>`}</aside>` : tab !== 'body' ? html`<main key=${tab}><${Demo}/><${Guard}><${Page}/><//></main>` : null}
       <nav class="glass" aria-label="Sections">${TABS.map(([id, t]) => html`<button type="button" key=${id} aria-current=${tab === id ? 'page' : null} onClick=${() => goTab(id)}><${Icon} n=${id}/><span>${t}</span></button>`)}</nav></div>`}
     ${zone && !wide && !intro && !sheet ? html`<${Sheet} peek key=${zone} title=${nameOf(zone)} sub=${MUSCLES[zone][1]} foot=${flow.log ? null : html`<${LogButton}/>`} onClose=${() => pickZone(null)}><${Guard}><${Inspector} z=${zone}/><//><//>` : null}
-    ${def ? html`<div class="scrim on" onClick=${closeSheet}/><${Sheet} key=${sheet.name + (sheet.id || sheet.j || sheet.i || '')} title=${title} sub=${def[2]?.(sheet)} tall=${['settings', 'pick', 'food', 'muscles'].includes(sheet.name)} big=${sheet.name === 'film'} onClose=${closeSheet}><${Guard}><${Body} ...${sheet} replay=${replay}/><//><//>` : null}
+    ${def ? html`<div class="scrim on" onClick=${closeSheet}/><${Sheet} key=${sheet.name + (sheet.id || sheet.j || sheet.i || '')} title=${title} sub=${def[2]?.(sheet)} tall=${['settings', 'pick', 'howto', 'food', 'muscles'].includes(sheet.name)} big=${sheet.name === 'film'} onClose=${closeSheet}><${Guard}><${Body} ...${sheet} replay=${replay}/><//><//>` : null}
     ${!intro && html`<div class=${cx('scrim top', (flow.ask || flow.quick) && 'on')} onClick=${stopAsk}/><${Island}/>`}</div>`;
 }
 
 /* ---- Android version: notifications, the phone's own island, back button ---- */
 if (droid) {
-  let t; const send = () => { clearTimeout(t); t = setTimeout(() => { const T = today(), c = cfg(), d = S.day(T); droid.sync(JSON.stringify({ day: T, am: c.am, pm: c.pm, doneAm: !!d.done_am, donePm: !!d.done_pm, every: c.every, nights: c.nights, ate: Math.round(d.food.reduce((t, f) => t + (+f.kc || 0), 0)), cup: c.cup, goal: c.goal, total: S.total(T), rest: S.rest ? S.rest.until : 0, work: running(), ...widgetState(), plan: [T, S.shift(T, 1)].flatMap(k => S.day(k).plan.filter(p => p.t && !p.ok).map(p => ({ at: S.stampOf(k, p.t), n: p.n }))) })); }, 80); };
-  const drain = () => { let l = []; try { l = JSON.parse(droid.takePending()); } catch { /* nothing waiting */ } for (const w of l) S.edit(S.keyOf(new Date(w.t - 4 * 36e5)), d => { if (w.ml) d.water.push({ id: 'n' + w.t, t: w.t, ml: w.ml }); else if (w.tick) { const p = d.plan.find(p => p.id === w.tick); if (p) p.ok = w.ok; } else if ('gym' in w) d.gym = w.gym || null; }); };
+  let t; const send = () => { clearTimeout(t); t = setTimeout(() => { const T = today(), c = cfg(), d = S.day(T); droid.sync(JSON.stringify({ day: T, am: c.am, pm: c.pm, doneAm: !!d.done_am, donePm: !!d.done_pm, every: c.every, nights: c.nights, ate: Math.round(d.food.reduce((t, f) => t + (+f.kc || 0), 0)), cup: c.cup, goal: c.goal, total: S.total(T), rest: S.rest ? S.rest.until : 0, sip: lastSip(), thirst: !!c.thirst, gyms: gyms(), work: running(), ...widgetState(), plan: [T, S.shift(T, 1)].flatMap(k => S.day(k).plan.filter(p => p.t && !p.ok).map(p => ({ at: S.stampOf(k, p.t), n: p.n }))) })); }, 80); };
+  const drain = () => { let l = []; try { l = JSON.parse(droid.takePending()); } catch { /* nothing waiting */ } for (const w of l) if ('rest' in w) { if (S.active()) S.setRest(w.rest > Date.now() ? { until: w.rest } : null); } else S.edit(S.keyOf(new Date(w.t - 4 * 36e5)), d => { if (w.ml) d.water.push({ id: 'n' + w.t, t: w.t, ml: w.ml }); else if (w.tick) { const p = d.plan.find(p => p.id === w.tick); if (p) p.ok = w.ok; } else if ('gym' in w) d.gym = w.gym || null; }); };
   S.onSave(() => { send(); later(); }); drain(); send(); wake(); S.subscribe(() => { send(); portrait(); });
   window.wlResume = () => { drain(); wake(); flow.view = today(); S.bump(); setTimeout(autoAsk, 350); };
-  window.wlBack = () => { if (flow.sheet) { closeSheet(); return true; } if (flow.ask || flow.quick) { stopAsk(); return true; } if (flow.log) { closeLog(); return true; } if (flow.zone) { pickZone(null); return true; } if (ui.tab !== 'body') { goTab('body'); return true; } return false; };
+  window.wlBack = () => { if (flow.sheet) { closeSheet(); return true; } if (flow.ask || flow.quick) { stopAsk(); return true; } if (flow.log) { closeLog(); return true; } if (flow.lift) { hideLift(); return true; } if (flow.zone) { pickZone(null); return true; } if (ui.tab !== 'body') { goTab('body'); return true; } return false; };
   window.wlInset = (top, bottom) => { const s = document.documentElement.style; s.setProperty('--sat', top + 'px'); s.setProperty('--sab', bottom + 'px'); dispatchEvent(new Event('resize')); /* the row of buttons starts under the status bar: inside it, Android keeps the taps for itself */ };
 } else document.addEventListener('visibilitychange', () => { if (!document.hidden) { flow.view = today(); S.bump(); setTimeout(autoAsk, 400); } });
 
-applyTheme(); ReactDOM.createRoot(document.getElementById('root')).render(html`<${App}/>`); S.connect(); S.settleDemo(); K.start();
+applyTheme(); ReactDOM.createRoot(document.getElementById('root')).render(html`<${App}/>`); S.connect(); S.settleDemo(); K.start(); watchPlace();

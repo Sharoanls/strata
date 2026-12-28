@@ -49,6 +49,15 @@ export const volume = w => w.ex.reduce((t, e) => t + e.sets.filter(s => s.ok).re
 export const lastSets = (n, not) => { for (const w of workouts()) if (w.id !== not) { const e = w.ex.find(e => e.n === n); if (e?.sets.some(s => s.ok)) return e.sets.filter(s => s.ok); } return null; };
 export const tons = kg => kg >= 1000 ? (kg / 1000).toFixed(1) + ' t' : Math.round(kg) + ' kg';
 
+/** what a few sets would cost: the share of one hard session each muscle would use up, and one number for the whole body */
+export function strain(n, sets = 3, r = 8) {
+  const { m, k } = exercise(n), q = k === 't' ? 0 : effort(r) * sets, by = Object.entries(m).map(([z, f]) => ({ z, add: q * f / MUSCLES[z][3] })).sort((a, b) => b.add - a.add);
+  return { by, score: Math.round(100 * (1 - Math.exp(-strain.cost(by) / 1.15))) };
+}
+/** big muscles and slow ones to recover count for more */
+strain.cost = by => by.reduce((t, { z, add }) => t + add * MUSCLES[z][2] / 60 * MUSCLES[z][3] / 8, 0);
+export const strainWord = s => s < 30 ? ['Easy to recover from', ''] : s < 55 ? ['Moderate', ''] : s < 75 ? ['Tiring', 'warn'] : ['Very tiring', 'high'];
+
 /* ---- sleep ---- */
 export const nightNeed = () => cfg().sleepNeed;
 export function sleepScore(d) {
@@ -147,15 +156,19 @@ export const loadWord = r => r == null ? null : r < .8 ? ['Below your usual', 'T
 /* ---- readiness ---- */
 const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
 export const baseline = (f, k = today()) => { const v = []; for (let i = 1; i <= 30; i++) { const x = day(shift(k, -i))[f]; if (x != null) v.push(x); } return v.length >= 3 ? mean(v) : null; };
+/** how tired the hardest-worked muscles are right now, 0 fresh to 100 spent. Needs a logged workout */
+export const bodyFatigue = () => cached('bf', () => { if (!workouts().length && !active()) return null; const S = muscleState(), f = ZONES.map(z => Math.min(1, S[z].fatigue)).sort((a, b) => b - a).slice(0, 6); return Math.round(mean(f) * 100); });
 export function readiness(k = today()) {
   return cached('rd' + k, () => {
     const d = day(k), parts = [], add = (id, label, w, s, note) => s != null && parts.push({ id, label, w, s: Math.round(clamp(s, 0, 100)), note });
-    const hb = baseline('hrv', k), rb = baseline('rhr', k), ss = sleepScore(d);
+    const hb = baseline('hrv', k), rb = baseline('rhr', k), lb = baseline('hrLo', k), ss = sleepScore(d);
     add('sleep', 'Sleep', 35, ss, d.sleep != null ? hm(d.sleep) + ' of ' + hm(nightNeed()) : '');
-    if (d.hrv && hb) add('hrv', 'Heart rate variability', 25, 72 + (d.hrv / hb - 1) * 200, `${d.hrv} ms, usual ${Math.round(hb)}`);
+    if (d.hrv && hb) add('hrv', 'Heart rate variability', 20, 72 + (d.hrv / hb - 1) * 200, `${d.hrv} ms, usual ${Math.round(hb)}`);
     if (d.rhr && rb) add('rhr', 'Resting heart rate', 15, 75 - (d.rhr - rb) * 7, `${d.rhr} bpm, usual ${Math.round(rb)}`);
-    if (d.soreness) add('sore', 'Soreness', 15, [100, 80, 55, 30, 10][d.soreness - 1], ['None', 'Slight', 'Noticeable', 'Sore', 'Very sore'][d.soreness - 1]);
-    if (d.stress) add('stress', 'Stress', 10, [100, 82, 60, 35, 15][d.stress - 1], ['Calm', 'Low', 'Some', 'High', 'Very high'][d.stress - 1]);
+    else if (d.hrLo && lb) add('rhr', 'Lowest heart rate', 15, 75 - (d.hrLo - lb) * 7, `${d.hrLo} bpm, usual ${Math.round(lb)}`); // for watches that don't share a resting pulse
+    const ft = k === today() ? bodyFatigue() : null; if (ft != null) add('fatigue', 'Muscle fatigue', 15, 100 - ft * .8, ft < 15 ? 'Fresh' : ft < 40 ? 'Light' : ft < 70 ? 'Moderate' : 'High');
+    if (d.soreness) add('sore', 'Soreness', 10, [100, 80, 55, 30, 10][d.soreness - 1], ['None', 'Slight', 'Noticeable', 'Sore', 'Very sore'][d.soreness - 1]);
+    if (d.stress) add('stress', 'Stress', 5, [100, 82, 60, 35, 15][d.stress - 1], ['Calm', 'Low', 'Some', 'High', 'Very high'][d.stress - 1]);
     const w = parts.reduce((t, p) => t + p.w, 0); if (w < 35) return { score: null, parts };
     return { score: Math.round(parts.reduce((t, p) => t + p.s * p.w, 0) / w), parts };
   });

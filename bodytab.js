@@ -16,11 +16,11 @@ function Legend({ mode }) {
 }
 export function Dock({ progress }) {
   const mode = ui.mode, [auto, setAuto] = useState(true), s = stage.s;
-  return html`<div class="dock"><${Legend} mode=${mode}/>
-    <div class="flex gap-2 items-stretch"><div class="glass dock-box grow min-w-0"><${Seg} small items=${VIEWS} label="Turn the figure" onPick=${v => { s?.snap(v); if (v === 'reset') pickZone(null); }}/></div>
+  return html`<div class="dock">${flow.lift ? null : html`<${Legend} mode=${mode}/>`}
+    <div class="flex gap-2 items-stretch"><div class="glass dock-box grow min-w-0"><${Seg} small items=${VIEWS} label="Turn the figure" onPick=${v => { s?.turn(v); if (v === 'reset') pickZone(null); }}/></div>
       <button type="button" class="glass ib dock-ib" aria-label=${auto ? 'Stop turning by itself' : 'Turn by itself'} aria-pressed=${auto} onClick=${() => { if (s) { s.auto = !auto; s.idle = 9; s.wake(); } setAuto(!auto); }}><${Icon} n=${auto ? 'spin' : 'still'} s=${20}/></button>
       <button type="button" class="glass ib dock-ib" aria-label="All muscles in a list" onClick=${() => openSheet('muscles')}><${Icon} n="list" s=${20}/></button>
-      <button type="button" class="glass ib dock-ib" aria-label="Replay the scan" onClick=${() => { pickZone(null); s?.snap('reset'); s?.replay(); }}><${Icon} n="scan" s=${20}/></button></div>
+      <button type="button" class="glass ib dock-ib" aria-label="Replay the scan" onClick=${() => { pickZone(null); s?.turn('reset'); s?.replay(); }}><${Icon} n="scan" s=${20}/></button></div>
     <div class="glass dock-box"><${Seg} items=${MODES} value=${mode} label="Overlay" onPick=${m => setUi({ mode: m })}/></div></div>`;
 }
 export function Loading({ p, error }) { return error ? html`<div class="loading"><p>${error}</p><button type="button" class="btn btn-s mt-3" onClick=${() => openSheet('muscles')}>See the muscles as a list</button></div>` : html`<div class="loading" role="status"><p>Building your figure</p><p class="num text-[28px] font-light text-ink">${Math.round(p * 100)}%</p></div>`; }
