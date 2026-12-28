@@ -52,7 +52,7 @@ function App() {
         const { Stage } = await import('./stage.js'); if (dead) return;
         s = new Stage(canvas.current, { metal: metalOf(), reduced: calm(), wheel: () => flow.in, onHover: z => { canvas.current.title = z > 0 ? nameOf(ZONES[z - 1]) : ''; }, onPick: z => { if (z < 0) pickZone(null); else if (z > 0) pickZone(ZONES[z - 1]); }, onFrame: () => calls.current?.frame(s) });
         calls.current = new Callouts(hud.current); const fit = () => { const r = canvas.current.getBoundingClientRect(); s.resize(r.width, r.height); }; ro = new ResizeObserver(fit); ro.observe(canvas.current); fit(); s.start();
-        await s.load('assets/', p => !dead && setLoad(p)); if (dead) return; stage.s = s; s.set('status', paint('status')); if (flow.in) { s.replay(); } else s.hide(); setLoad(1); S.bump();
+        await s.load('./', p => !dead && setLoad(p)); if (dead) return; stage.s = s; s.set('status', paint('status')); if (flow.in) { s.replay(); } else s.hide(); setLoad(1); S.bump();
       } catch (e) { console.warn(e); fail(/webgl/i.test(String(e)) ? 'This browser has 3D turned off, so the figure can’t show. Everything else works' : 'The figure didn’t load. Check your connection and reopen the page'); }
     })();
     return () => { dead = true; ro?.disconnect(); calls.current?.dispose(); s?.dispose(); stage.s = null; };
