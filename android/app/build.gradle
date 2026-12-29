@@ -1,0 +1,50 @@
+plugins { id 'com.android.application' }
+
+// The release key lives outside git: keystore.properties next to this folder's settings.gradle
+def keys = new Properties()
+def keyFile = rootProject.file('keystore.properties')
+if (keyFile.exists()) keyFile.withInputStream { keys.load(it) }
+
+android {
+    namespace 'app.strata.log'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'app.strata.log'
+        minSdk 29
+        targetSdk 36
+        versionCode 250
+        versionName '2.5'
+    }
+    signingConfigs {
+        release {
+            if (keyFile.exists()) {
+                storeFile rootProject.file(keys['storeFile'])
+                storePassword keys['storePassword']
+                keyAlias keys['keyAlias']
+                keyPassword keys['keyPassword']
+            }
+        }
+    }
+    buildTypes { release { minifyEnabled false; if (keyFile.exists()) signingConfig signingConfigs.release } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    sourceSets { main { assets.srcDirs = [layout.buildDirectory.dir('web')] } }
+}
+
+// The website in the folder above is the app's screen. It is copied in at build time, without its service worker.
+def web = tasks.register('web', Sync) {
+    from(rootProject.file('..')) {
+        include '*.js', '*.css', '*.html', '*.json', '*.woff2', '*.png', '*.jpg', '*.ttf', 'LICENSES.txt', 'assets/**'
+        exclude 'sw.js', 'icon-*.png'
+        filesMatching('index.html') {
+            filter { String l -> l.replaceAll(/ if \('serviceWorker' in navigator.*?register\('sw\.js'\);/, '').replace('<link rel="manifest" href="app.webmanifest">', '') }
+        }
+    }
+    into layout.buildDirectory.dir('web/www')
+}
+tasks.named('preBuild') { dependsOn web }
+
+android.testOptions.unitTests.includeAndroidResources = true
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.16'
+}
