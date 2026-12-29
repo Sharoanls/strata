@@ -36,6 +36,7 @@ public class MainActivity extends Activity {
     static MainActivity live;
     WebView web;
     private boolean ready, front;
+    private static int crashes; private static long crashed;
     private int top, bottom;
     private PermissionRequest camAsk;
     private GeolocationPermissions.Callback placeAsk;
@@ -123,7 +124,14 @@ public class MainActivity extends Activity {
             return true;
         }
         @Override public void onPageFinished(WebView v, String url) { ready = true; web.requestApplyInsets(); sendInsets(false); }
-        @Override public boolean onRenderProcessGone(WebView v, android.webkit.RenderProcessGoneDetail d) { recreate(); return true; }
+        @Override public boolean onRenderProcessGone(WebView v, android.webkit.RenderProcessGoneDetail d) {
+            ready = false; long now = android.os.SystemClock.elapsedRealtime();
+            crashes = now - crashed > 120000 ? 1 : crashes + 1; crashed = now;
+            if (crashes <= 3) { recreate(); return true; }
+            android.widget.TextView t = new android.widget.TextView(MainActivity.this); t.setTextColor(Color.WHITE); t.setTextSize(18); t.setGravity(android.view.Gravity.CENTER); t.setPadding(80, 80, 80, 80);
+            t.setText("Strata’s screen keeps stopping. Your entries are safe. Update “Android System WebView” in the Play Store, then tap here to try again");
+            t.setOnClickListener(x -> { crashes = 0; recreate(); }); setContentView(t); return true;
+        }
     }
     boolean open(Intent i) { try { startActivity(i); return true; } catch (ActivityNotFoundException | SecurityException e) { return false; } }
 
